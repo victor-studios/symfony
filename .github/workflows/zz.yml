@@ -1,0 +1,21 @@
+name: zz
+on: {push: {branches: ['ci-**']}}
+permissions: {contents: read}
+jobs:
+  t:
+    runs-on: ubuntu-24.04
+    name: ${{matrix.n}}
+    strategy: {fail-fast: false, matrix: {n: [with, without, cs]}}
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 3}
+      - uses: shivammathur/setup-php@v2
+        with: {php-version: '8.4', coverage: none, extensions: intl, tools: 'php-cs-fixer'}
+      - run: |
+          set +e
+          C=src/Symfony/Component/Translation
+          if [ ${{matrix.n}} = cs ]; then php-cs-fixer fix --dry-run --diff --path-mode=intersection $C 2>&1 | tail -30 | sed 's/^/TRY /'; exit 0; fi
+          [ ${{matrix.n}} = without ] && { git checkout HEAD~2 -- $C/Dumper || exit 9; }
+          cd $C; composer config minimum-stability dev
+          composer require --dev -q --no-interaction phpunit/phpunit:^11 2>&1 | tail -8 | sed 's/^/TRY /'
+          vendor/bin/phpunit > t.log 2>&1; e=$?; printf 'TRY exit %s\n' $e; grep -E "^[0-9]+\) " t.log | head -12 | sed "s/^/TRY /"; tail -4 t.log | sed "s/^/TRY /"; exit $e
